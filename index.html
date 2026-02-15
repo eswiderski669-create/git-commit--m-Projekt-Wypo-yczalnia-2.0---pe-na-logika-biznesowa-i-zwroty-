@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Wypożyczalnia 2.0 - Final</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f8f9fa; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 25px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1000px; margin: auto; }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: #0056b3; }
+        .btn-return { background: #fd7e14; padding: 6px 12px; width: auto; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; }
+        th, td { border: 1px solid #eee; padding: 15px; text-align: left; }
+        th { background: #007bff; color: white; }
+    </style>
+</head>
+<body>
+
+<h1 style="text-align:center; color:#333;">🚗 System Floty v2.0</h1>
+
+<div class="grid">
+    <div class="card">
+        <h3>➕ Dodaj Pojazd</h3>
+        <input id="m" placeholder="Marka (np. Tesla)"> 
+        <input id="mo" placeholder="Model (np. Model S)"> 
+        <input id="r" type="number" placeholder="Rok produkcji">
+        <button onclick="dodajAuto()">Zapisz w bazie</button>
+    </div>
+
+    <div class="card">
+        <h3>👤 Rejestracja Klienta</h3>
+        <input id="ki" placeholder="Imię i Nazwisko"> 
+        <input id="ke" placeholder="Email">
+        <button onclick="dodajKlienta()">Dodaj Klienta</button>
+    </div>
+
+    <div class="card" style="grid-column: span 2; background: #e9ecef;">
+        <h3>🔑 Wypożyczanie (Relacje)</h3>
+        <div style="display: flex; gap: 15px;">
+            <input id="aid" type="number" placeholder="ID Auta">
+            <select id="selK"><option value="">-- Wybierz Klienta --</option></select>
+            <button onclick="wypozycz()" style="background:#28a745;">POTWIERDŹ</button>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="max-width: 1000px; margin: auto;">
+    <h3>📊 Status Floty</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Pojazd</th>
+                <th>Status</th>
+                <th>Klient ID</th>
+                <th>Akcja</th>
+            </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+    </table>
+</div>
+
+<script>
+    const API = "http://127.0.0.1:8000";
+
+    // Ładowanie wszystkich danych na start
+    async function load() {
+        try {
+            const [resA, resK] = await Promise.all([
+                fetch(API + "/samochody/"),
+                fetch(API + "/klienci/")
+            ]);
+            const auta = await resA.json();
+            const klienci = await resK.json();
+
+            // Odśwież tabelę
+            document.getElementById("rows").innerHTML = auta.map(a => `
+                <tr>
+                    <td>${a.id}</td>
+                    <td>${a.marka} ${a.model} (${a.rocznik})</td>
+                    <td style="color: ${a.dostepny ? 'green' : 'red'}">
+                        ${a.dostepny ? '● Dostępny' : '● Wypożyczony'}
+                    </td>
+                    <td>${a.klient_id || '---'}</td>
+                    <td>
+                        ${!a.dostepny ? `<button class="btn-return" onclick="zwrot(${a.id})">ZWRÓĆ</button>` : ''}
+                    </td>
+                </tr>
+            `).join('');
+
+            // Odśwież listę klientów
+            document.getElementById("selK").innerHTML = '<option value="">-- Wybierz Klienta --</option>' + 
+                klienci.map(k => `<option value="${k.id}">${k.imie_nazwisko} (ID: ${k.id})</option>`).join('');
+                
+        } catch (e) { console.error("Błąd połączenia z serwerem"); }
+    }
+
+    async function dodajAuto() {
+        await fetch(API + "/samochody/", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                marka: document.getElementById('m').value,
+                model: document.getElementById('mo').value,
+                rocznik: parseInt(document.getElementById('r').value)
+            })
+        });
+        load();
+    }
+
+    async function dodajKlienta() {
+        await fetch(API + "/klienci/", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                imie_nazwisko: document.getElementById('ki').value,
+                email: document.getElementById('ke').value
+            })
+        });
+        load();
+    }
+
+    async function wypozycz() {
+        const aid = document.getElementById('aid').value;
+        const kid = document.getElementById('selK').value;
+        if(!aid || !kid) return alert("Musisz podać ID auta i wybrać klienta!");
+        
+        await fetch(`${API}/samochody/${aid}/wypozycz/${kid}`, { method: 'PUT' });
+        load();
+    }
+
+    async function zwrot(aid) {
+        if(!confirm("Czy na pewno chcesz zwrócić ten pojazd?")) return;
+        await fetch(`${API}/samochody/${aid}/zwrot`, { method: 'PUT' });
+        load();
+    }
+
+    load(); // Pierwsze ładowanie
+</script>
+
+</body>
+</html>
